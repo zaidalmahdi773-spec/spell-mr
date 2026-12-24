@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مختبر تعويذات الواقع المختلط — نموذج أولي</title>
+  <style>
+    :root {
+      --bg: #07080f;
+      --surface: rgba(14, 18, 32, 0.78);
+      --border: rgba(255, 255, 255, 0.14);
+      --fire: #ff6a1a;
+      --fire-glow: #ffd166;
+      --shield: #38bdf8;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #161b33 0%, #07080f 75%);
+    }
+
+    .app.shake {
+      animation: screenShake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes screenShake {
+      10%, 90% { transform: translate3d(-4px, 2px, 0); }
+      20%, 80% { transform: translate3d(6px, -3px, 0); }
+      30%, 50%, 70% { transform: translate3d(-8px, 4px, 0); }
+      40%, 60% { transform: translate3d(8px, -2px, 0); }
+    }
+
+    video#cam {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    video#cam.active {
+      opacity: 1;
+    }
+
+    video#cam.mirrored {
+      transform: scaleX(-1);
+    }
+
+    canvas#fx {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    .hit-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.15) 0%, rgba(239, 68, 68, 0.65) 100%);
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+    }
+
+    .hit-flash.active {
+      opacity: 1;
+    }
+
+    .shield-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, rgba(56, 189, 248, 0.42) 100%);
+      opacity: 0;
+      transition: opacity 0.2s ease-out;
+    }
+
+    .shield-flash.active {
+      opacity: 1;
+    }
+
+    /* Top HUD */
+    .hud-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(7, 8, 15, 0.82) 0%, rgba(7, 8, 15, 0) 100%);
+    }
+
+    .hp-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hp-card {
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 10px;
+    }
+
+    .hp-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .hp-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+
+    .hp-fill.player {
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+
+    .hp-fill.enemy {
+      background: linear-gradient(90deg, #f97316, #ef4444);
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+
+    .pill.gun {
+      border-color: rgba(255, 106, 26, 0.8);
+      color: #ffd166;
+      box-shadow: 0 0 14px rgba(255, 106, 26, 0.35);
+    }
+
+    .pill.shield {
+      border-color: rgba(56, 189, 248, 0.8);
+      color: #bae6fd;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.loading { background: #facc15; animation: pulse 1s infinite; }
+    .dot.err { background: #ef4444; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Bottom Controls */
+    .hud-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 12px 12px 16px;
+      background: linear-gradient(0deg, rgba(7, 8, 15, 0.9) 0%, rgba(7, 8, 15, 0) 100%);
+      display: flex;
+      justify-content: center;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      max-width: 720px;
+      width: 100%;
+    }
+
+    button.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    button.btn:active {
+      transform: scale(0.95);
+    }
+
+    button.btn.primary {
+      background: linear-gradient(135deg, #ea580c, #f97316);
+      border-color: rgba(255, 209, 102, 0.5);
+      box-shadow: 0 4px 18px rgba(249, 115, 22, 0.38);
+    }
+
+    button.btn.shield-btn {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: rgba(186, 230, 253, 0.5);
+    }
+
+    button.btn.active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.25);
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      top: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      padding: 7px 14px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    /* Start Overlay */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: radial-gradient(circle at 50% 35%, rgba(25, 29, 54, 0.95), rgba(7, 8, 15, 0.98));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      max-width: 440px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 22px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .badge-title {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffd166;
+      background: rgba(249, 115, 22, 0.16);
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      padding: 3px 10px;
+      border-radius: 99px;
+      margin-bottom: 10px;
+    }
+
+    .card h1 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+
+    .card p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+
+    .gestures {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .g-item {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 10px 6px;
+    }
+
+    .g-emoji {
+      font-size: 24px;
+      margin-bottom: 4px;
+    }
+
+    .g-name {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .g-desc {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .overlay-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .overlay-actions button {
+      width: 100%;
+      justify-content: center;
+      padding: 13px 16px;
+      font-size: 14px;
+    }
+
+    @media (max-width: 480px) {
+      button.btn {
+        padding: 9px 10px;
+        font-size: 12px;
+      }
+      .hud-top {
+        padding: 10px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <video id="cam" playsinline autoplay muted></video>
+    <canvas id="fx"></canvas>
+    <div class="hit-flash" id="hitFlash"></div>
+    <div class="shield-flash" id="shieldFlash"></div>
+
+    <!-- Top HUD -->
+    <div class="hud-top">
+      <div class="hp-row">
+        <div class="hp-card">
+          <div class="hp-label">
+            <span>صحتك (اللاعب)</span>
+            <span id="playerHpText">100 / 100</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill player" id="playerHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="hp-card">
+          <div class="hp-label">
+            <span>الهدف / الخصم</span>
+            <span id="enemyHpText">100 / 100</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill enemy" id="enemyHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="status-row">
+        <div class="pill">
+          <span class="dot" id="trackDot"></span>
+          <span id="trackStatus">في انتظار البدء</span>
+        </div>
+        <div class="pill" id="gesturePill">
+          <span id="gestureText">الإشارة: —</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- Bottom Controls -->
+    <div class="hud-bottom">
+      <div class="controls">
+        <button class="btn primary" id="fireBtn" type="button">🔥 إطلاق</button>
+        <button class="btn shield-btn" id="incomingBtn" type="button">☄️ محاكاة ضربة قادمة</button>
+        <button class="btn" id="shieldHoldBtn" type="button">🛡️ درع</button>
+        <button class="btn" id="flipCamBtn" type="button">🔄 قلب الكاميرا</button>
+        <button class="btn" id="skelBtn" type="button">✋ هيكل اليد</button>
+        <button class="btn" id="muteBtn" type="button">🔊 الصوت</button>
+        <button class="btn" id="resetBtn" type="button">↺ إعادة</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <div class="badge-title">نموذج أولي — إثبات الفكرة</div>
+        <h1>مختبر تعويذات الواقع المختلط</h1>
+        <p>اختبر تتبع اليد بالذكاء الاصطناعي في المتصفح مباشرة بدون محركات ثقيلة. وجّه الكاميرا نحو يدك أو جرّب المحاكاة باللمس.</p>
+        <div class="gestures">
+          <div class="g-item">
+            <div class="g-emoji">👉</div>
+            <div class="g-name">وضع المسدس</div>
+            <div class="g-desc">شحن كرة النار</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">💥</div>
+            <div class="g-name">خفض الإبهام</div>
+            <div class="g-desc">إطلاق التعويذة</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">✋</div>
+            <div class="g-name">كف مفتوحة</div>
+            <div class="g-desc">درع للصد</div>
+          </div>
+        </div>
+        <div class="overlay-actions">
+          <button class="btn primary" id="startCamBtn" type="button">📷 تشغيل الكاميرا وتتبع اليد</button>
+          <button class="btn" id="startDemoBtn" type="button">🎮 تجربة فورية بدون كاميرا</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // --- DOM References ---
+    const appEl = document.getElementById('app');
+    const videoEl = document.getElementById('cam');
+    const canvas = document.getElementById('fx');
+    const ctx = canvas.getContext('2d');
+    const startOverlay = document.getElementById('startOverlay');
+    const startCamBtn = document.getElementById('startCamBtn');
+    const startDemoBtn = document.getElementById('startDemoBtn');
+    const fireBtn = document.getElementById('fireBtn');
+    const incomingBtn = document.getElementById('incomingBtn');
+    const shieldHoldBtn = document.getElementById('shieldHoldBtn');
+    const flipCamBtn = document.getElementById('flipCamBtn');
+    const skelBtn = document.getElementById('skelBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const trackDot = document.getElementById('trackDot');
+    const trackStatus = document.getElementById('trackStatus');
+    const gesturePill = document.getElementById('gesturePill');
+    const gestureText = document.getElementById('gestureText');
+    const playerHpText = document.getElementById('playerHpText');
+    const playerHpBar = document.getElementById('playerHpBar');
+    const enemyHpText = document.getElementById('enemyHpText');
+    const enemyHpBar = document.getElementById('enemyHpBar');
+    const hitFlash = document.getElementById('hitFlash');
+    const shieldFlash = document.getElementById('shieldFlash');
+    const toastEl = document.getElementById('toast');
+
+    // --- State ---
+    let width = 0, height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let audioCtx = null;
+    let muted = false;
+    let showSkeleton = true;
+    let cameraActive = false;
+    let facingMode = 'user';
+    let mediaStream = null;
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+    let rafId = null;
+    let toastTimer = null;
+
+    const state = {
+      playerHP: 100,
+      enemyHP: 100,
+      gesture: 'none', // 'none' | 'gun' | 'shield'
+      manualShield: false,
+      thumbWasUp: false,
+      lastFireTime: 0,
+      handDetected: false,
+      landmarks: null,
+      aimPoint: { x: 0.5, y: 0.5 }, // normalized screen coords
+      palmCenter: { x: 0.5, y: 0.65 },
+      chargeLevel: 0, // 0..1
+      target: {
+        x: 0.5,
+        y: 0.34,
+        baseY: 0.34,
+        phase: 0,
+        hitTimer: 0,
+        respawnTimer: 0
+      },
+      projectiles: [], // outgoing fireballs
+      incoming: [],    // incoming fireballs (Phone 2 sim)
+      particles: [],
+      floatTexts: []
+    };
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    // --- Resize ---
+    function resize() {
+      const rect = appEl.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- Toast & HUD ---
+    function showToast(msg, ms = 2200) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    function setTrackStatus(text, kind) {
+      trackStatus.textContent = text;
+      trackDot.className = 'dot' + (kind ? ' ' + kind : '');
+    }
+
+    function updateHPUI() {
+      const p = Math.max(0, Math.round(state.playerHP));
+      const e = Math.max(0, Math.round(state.enemyHP));
+      playerHpText.textContent = `${p} / 100`;
+      playerHpBar.style.width = `${p}%`;
+      enemyHpText.textContent = `${e} / 100`;
+      enemyHpBar.style.width = `${e}%`;
+    }
+
+    function updateGestureUI() {
+      const shieldOn = state.gesture === 'shield' || state.manualShield;
+      gesturePill.classList.remove('gun', 'shield');
+      if (shieldOn) {
+        gesturePill.classList.add('shield');
+        gestureText.textContent = 'الإشارة: درع نشط 🛡️';
+      } else if (state.gesture === 'gun') {
+        gesturePill.classList.add('gun');
+        gestureText.textContent = 'الإشارة: وضع المسدس 👉';
+      } else {
+        gestureText.textContent = 'الإشارة: —';
+      }
+    }
+
+    // --- Synthesized Web Audio ---
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {
+        // Ignore audio init errors
+      }
+    }
+
+    function playSFX(type) {
+      if (muted || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const gain = audioCtx.createGain();
+      gain.connect(audioCtx.destination);
+
+      if (type === 'fire') {
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.28);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } else if (type === 'hit') {
+        const osc = audioCtx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.32);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === 'shield') {
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } else if (type === 'incoming') {
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.25);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      }
+    }
+
+    // --- Particles & Floating Text ---
+    function spawnParticles(x, y, count, colorA, colorB, speed = 120, size = 5) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const mag = (0.3 + Math.random() * 0.85) * speed;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(angle) * mag,
+          vy: Math.sin(angle) * mag,
+          life: 1,
+          decay: 1.4 + Math.random() * 1.4,
+          size: size * (0.5 + Math.random() * 0.8),
+          color: Math.random() > 0.45 ? colorA : colorB
+        });
+      }
+    }
+
+    function addFloatText(x, y, text, color) {
+      state.floatTexts.push({ x, y, text, color, life: 1 });
+    }
+
+    // --- Combat Actions ---
+    function fireSpell(originX, originY, targetX, targetY) {
+      const now = performance.now();
+      if (now - state.lastFireTime < 320) return;
+      state.lastFireTime = now;
+
+      const ox = originX ?? (state.handDetected ? state.aimPoint.x * width : width * 0.5);
+      const oy = originY ?? (state.handDetected ? state.aimPoint.y * height : height * 0.78);
+      const tx = targetX ?? (width * 0.5);
+      const ty = targetY ?? (height * 0.34);
+
+      state.projectiles.push({
+        startX: ox,
+        startY: oy,
+        targetX: tx,
+        targetY: ty,
+        t: 0,
+        duration: 0.42
+      });
+
+      spawnParticles(ox, oy, 16, '#ffd166', '#ff6a1a', 150, 6);
+      playSFX('fire');
+      if (navigator.vibrate) navigator.vibrate(25);
+    }
+
+    function spawnIncomingFireball() {
+      const offsetX = (Math.random() - 0.5) * 0.16;
+      state.incoming.push({
+        startX: width * (0.5 + offsetX),
+        startY: height * 0.28,
+        t: 0,
+        duration: 1.15
+      });
+      playSFX('incoming');
+      showToast('كرة نار قادمة! ارفع كفك أو اضغط "درع" للصد', 1600);
+    }
+
+    function triggerPlayerHit(damage, blocked) {
+      state.playerHP = Math.max(0, state.playerHP - damage);
+      updateHPUI();
+
+      if (blocked) {
+        shieldFlash.classList.add('active');
+        setTimeout(() => shieldFlash.classList.remove('active'), 220);
+        spawnParticles(width * 0.5, height * 0.52, 28, '#bae6fd', '#38bdf8', 240, 7);
+        addFloatText(width * 0.5, height * 0.46, `صد بالدرع! -${damage}`, '#7dd3fc');
+        playSFX('shield');
+        if (navigator.vibrate) navigator.vibrate(30);
+      } else {
+        hitFlash.classList.add('active');
+        appEl.classList.remove('shake');
+        void appEl.offsetWidth;
+        appEl.classList.add('shake');
+        setTimeout(() => hitFlash.classList.remove('active'), 240);
+        spawnParticles(width * 0.5, height * 0.55, 36, '#ffd166', '#ef4444', 280, 9);
+        addFloatText(width * 0.5, height * 0.46, `إصابة! -${damage}`, '#fca5a5');
+        playSFX('hit');
+        if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+      }
+
+      if (state.playerHP <= 0) {
+        showToast('انتهت صحتك! اضغط "إعادة" لجولة جديدة', 3000);
+      }
+    }
+
+    function triggerEnemyHit(damage) {
+      state.enemyHP = Math.max(0, state.enemyHP - damage);
+      state.target.hitTimer = 0.25;
+      updateHPUI();
+      playSFX('hit');
+      if (state.enemyHP <= 0) {
+        showToast('🎉 تم القضاء على الهدف! اضغط "إعادة" للعب مجدداً', 3000);
+      }
+    }
+
+    // --- Gesture Classifier (21 MediaPipe Landmarks) ---
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function classifyHand(lm) {
+      const wrist = lm[0];
+      const palmSize = dist(wrist, lm[9]) || 0.001;
+
+      const isExtended = (tip, pip) => dist(lm[tip], wrist) > dist(lm[pip], wrist) * 1.16;
+      const indexUp = isExtended(8, 6);
+      const middleUp = isExtended(12, 10);
+      const ringUp = isExtended(16, 14);
+      const pinkyUp = isExtended(20, 18);
+      const thumbUp = dist(lm[4], lm[5]) > palmSize * 0.52;
+
+      // Open palm -> Shield
+      if (indexUp && middleUp && ringUp && pinkyUp) {
+        return { gesture: 'shield', thumbUp };
+      }
+
+      // Finger gun -> index extended, middle/ring/pinky curled
+      if (indexUp && !middleUp && !ringUp && !pinkyUp) {
+        return { gesture: 'gun', thumbUp };
+      }
+
+      return { gesture: 'none', thumbUp };
+    }
+
+    function mapLandmark(p) {
+      // Front camera is mirrored visually
+      const x = facingMode === 'user' ? (1 - p.x) : p.x;
+      return { x, y: p.y };
+    }
+
+    // --- Camera & MediaPipe Setup ---
+    async function initMediaPipe() {
+      if (handLandmarker) return true;
+      setTrackStatus('جاري تحميل نموذج تتبع اليد...', 'loading');
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const { FilesetResolver, HandLandmarker } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1
+        });
+        return true;
+      } catch (err) {
+        console.warn('MediaPipe load failed:', err);
+        setTrackStatus('تعذّر تحميل نموذج اليد (يمكنك التجربة باللمس)', 'err');
+        showToast('تم تفعيل التحكم باللمس كبديل عن تتبع اليد', 3000);
+        return false;
+      }
+    }
+
+    async function startCamera() {
+      stopCamera();
+      setTrackStatus('جاري فتح الكاميرا...', 'loading');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setTrackStatus('الكاميرا غير متاحة — وضع المحاكاة', 'err');
+        showToast('افتح الملف عبر HTTPS أو استخدم أزرار المحاكاة', 3200);
+        return false;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
+        videoEl.classList.add('active');
+        videoEl.classList.toggle('mirrored', facingMode === 'user');
+        cameraActive = true;
+        setTrackStatus('الكاميرا تعمل — تتبع اليد نشط', 'live');
+        const ok = await initMediaPipe();
+        if (ok) {
+          setTrackStatus('جاهز: شكّل يدك كمسدس أو كف مفتوحة', 'live');
+        }
+        return true;
+      } catch (err) {
+        console.warn('Camera error:', err);
+        setTrackStatus('تم رفض الكاميرا — وضع المحاكاة', 'err');
+        showToast('يمكنك اللعب عبر اللمس وأزرار المحاكاة', 2800);
+        return false;
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+      videoEl.classList.remove('active');
+      cameraActive = false;
+      state.handDetected = false;
+      state.landmarks = null;
+    }
+
+    // --- Drawing Helpers ---
+    function drawFireball(x, y, radius, time) {
+      // Outer glow
+      const grad = ctx.createRadialGradient(x, y, radius * 0.1, x, y, radius * 2.1);
+      grad.addColorStop(0, 'rgba(255, 255, 220, 0.98)');
+      grad.addColorStop(0.28, 'rgba(255, 200, 60, 0.92)');
+      grad.addColorStop(0.6, 'rgba(255, 90, 15, 0.55)');
+      grad.addColorStop(1, 'rgba(255, 40, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core flickering ring
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(time * 5);
+      ctx.strokeStyle = 'rgba(255, 230, 130, 0.75)';
+      ctx.lineWidth = Math.max(1.5, radius * 0.12);
+      ctx.setLineDash([radius * 0.6, radius * 0.4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawShield(x, y, radius, time) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      const grad = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
+      grad.addColorStop(0.8, 'rgba(56, 189, 248, 0.25)');
+      grad.addColorStop(1, 'rgba(186, 230, 253, 0.6)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating arcane hexagon
+      ctx.rotate(time * 1.4);
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * radius * 0.78;
+        const py = Math.sin(a) * radius * 0.78;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawTarget(time) {
+      const tx = state.target.x * width;
+      const ty = state.target.y * height;
+      const r = Math.min(width, height) * 0.085;
+      const hitScale = state.target.hitTimer > 0 ? 1.18 : 1;
+
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.scale(hitScale, hitScale);
+
+      // Pulse ring
+      const pulse = 1 + Math.sin(time * 4) * 0.06;
+      ctx.strokeStyle = state.target.hitTimer > 0 ? '#ffd166' : 'rgba(248, 113, 113, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner rings
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crosshair lines
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, 0); ctx.lineTo(-r * 0.7, 0);
+      ctx.moveTo(r * 0.7, 0); ctx.lineTo(r * 1.25, 0);
+      ctx.moveTo(0, -r * 1.25); ctx.lineTo(0, -r * 0.7);
+      ctx.moveTo(0, r * 0.7); ctx.lineTo(0, r * 1.25);
+      ctx.stroke();
+
+      // Center core
+      ctx.fillStyle = state.target.hitTimer > 0 ? '#ffffff' : 'rgba(239, 68, 68, 0.75)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawHandSkeleton(lm) {
+      ctx.save();
+      ctx.strokeStyle = state.gesture === 'shield'
+        ? 'rgba(56, 189, 248, 0.65)'
+        : 'rgba(255, 209, 102, 0.55)';
+      ctx.lineWidth = 2;
+      for (const [a, b] of HAND_CONNECTIONS) {
+        const pa = mapLandmark(lm[a]);
+        const pb = mapLandmark(lm[b]);
+        ctx.beginPath();
+        ctx.moveTo(pa.x * width, pa.y * height);
+        ctx.lineTo(pb.x * width, pb.y * height);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      for (const p of lm) {
+        const mp = mapLandmark(p);
+        ctx.beginPath();
+        ctx.arc(mp.x * width, mp.y * height, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // --- Main Loop ---
+    let prevTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+      const tSec = now / 1000;
+
+      // Run MediaPipe hand tracking if camera is live
+      if (cameraActive && handLandmarker && videoEl.readyState >= 2) {
+        if (videoEl.currentTime !== lastVideoTime) {
+          lastVideoTime = videoEl.currentTime;
+          try {
+            const result = handLandmarker.detectForVideo(videoEl, now);
+            if (result && result.landmarks && result.landmarks.length > 0) {
+              const lm = result.landmarks[0];
+              state.handDetected = true;
+              state.landmarks = lm;
+              const { gesture, thumbUp } = classifyHand(lm);
+
+              const tip = mapLandmark(lm[8]);
+              const palm = mapLandmark(lm[9]);
+              state.aimPoint = { x: tip.x, y: tip.y };
+              state.palmCenter = { x: palm.x, y: palm.y };
+
+              // Detect finger gun trigger: thumb drops from up to down
+              if (gesture === 'gun' && state.thumbWasUp && !thumbUp && state.chargeLevel > 0.25) {
+                fireSpell(tip.x * width, tip.y * height, state.target.x * width, state.target.y * height);
+              }
+              state.thumbWasUp = thumbUp;
+              state.gesture = gesture;
+            } else {
+              state.handDetected = false;
+              state.landmarks = null;
+              state.gesture = 'none';
+              state.thumbWasUp = false;
+            }
+          } catch (e) {
+            // Skip frame on transient detect error
+          }
+          updateGestureUI();
+        }
+      }
+
+      // Clear canvas
+      ctx.clearRect(0, 0, width, height);
+
+      // Move practice target gently
+      if (state.enemyHP > 0) {
+        state.target.phase += dt * 1.1;
+        state.target.x = 0.5 + Math.sin(state.target.phase) * 0.22;
+        state.target.y = state.target.baseY + Math.cos(state.target.phase * 1.7) * 0.04;
+        if (state.target.hitTimer > 0) state.target.hitTimer -= dt;
+        drawTarget(tSec);
+      }
+
+      // Draw hand skeleton if enabled
+      if (showSkeleton && state.handDetected && state.landmarks) {
+        drawHandSkeleton(state.landmarks);
+      }
+
+      // Charge fireball on finger gun
+      if (state.gesture === 'gun' && state.handDetected) {
+        state.chargeLevel = Math.min(1, state.chargeLevel + dt * 2.8);
+        const fx = state.aimPoint.x * width;
+        const fy = state.aimPoint.y * height;
+        const r = 14 + state.chargeLevel * 18 + Math.sin(tSec * 16) * 2.5;
+        drawFireball(fx, fy, r, tSec);
+        if (Math.random() < 0.45) {
+          spawnParticles(fx, fy, 1, '#ffd166', '#ff6a1a', 70, 4);
+        }
+      } else {
+        state.chargeLevel = Math.max(0, state.chargeLevel - dt * 3);
+      }
+
+      // Draw active shield
+      const shieldOn = state.gesture === 'shield' || state.manualShield;
+      if (shieldOn) {
+        const sx = state.handDetected && state.gesture === 'shield' ? state.palmCenter.x * width : width * 0.5;
+        const sy = state.handDetected && state.gesture === 'shield' ? state.palmCenter.y * height : height * 0.56;
+        const sr = Math.min(width, height) * (state.manualShield ? 0.26 : 0.19);
+        drawShield(sx, sy, sr, tSec);
+      }
+
+      // Update outgoing projectiles
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const p = state.projectiles[i];
+        p.t += dt / p.duration;
+        const progress = Math.min(1, p.t);
+        const x = p.startX + (p.targetX - p.startX) * progress;
+        const y = p.startY + (p.targetY - p.startY) * progress;
+        const r = 28 * (1 - progress * 0.65);
+
+        drawFireball(x, y, r, tSec);
+        if (Math.random() < 0.7) {
+          spawnParticles(x, y, 2, '#ffd166', '#ff6a1a', 60, 4);
+        }
+
+        if (p.t >= 1) {
+          const tx = state.target.x * width;
+          const ty = state.target.y * height;
+          const hitRadius = Math.min(width, height) * 0.14;
+          const hit = state.enemyHP > 0 && Math.hypot(x - tx, y - ty) <= hitRadius;
+          spawnParticles(x, y, hit ? 30 : 14, '#ffd166', '#ef4444', hit ? 240 : 120, hit ? 7 : 5);
+          if (hit) {
+            triggerEnemyHit(25);
+            addFloatText(tx, ty - 24, '-25 🔥', '#ffd166');
+          }
+          state.projectiles.splice(i, 1);
+        }
+      }
+
+      // Update incoming fireballs (Phone 2 simulation)
+      for (let i = state.incoming.length - 1; i >= 0; i--) {
+        const inc = state.incoming[i];
+        inc.t += dt / inc.duration;
+        const p = Math.min(1, inc.t);
+        const ease = p * p; // accelerates toward camera
+        const x = inc.startX + (width * 0.5 - inc.startX) * ease;
+        const y = inc.startY + (height * 0.55 - inc.startY) * ease;
+        const r = 10 + ease * Math.min(width, height) * 0.22;
+
+        drawFireball(x, y, r, tSec);
+        if (Math.random() < 0.5) {
+          spawnParticles(x, y, 1, '#ffd166', '#ef4444', 90 + ease * 150, 4 + ease * 4);
+        }
+
+        if (inc.t >= 1) {
+          const blocked = state.gesture === 'shield' || state.manualShield;
+          triggerPlayerHit(blocked ? 5 : 25, blocked);
+          state.incoming.splice(i, 1);
+        }
+      }
+
+      // Update particles
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= pt.decay * dt;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Update floating damage text
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatTexts[i];
+        ft.y -= 48 * dt;
+        ft.life -= dt * 1.1;
+        if (ft.life <= 0) {
+          state.floatTexts.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // --- Event Listeners ---
+    startCamBtn.addEventListener('click', async () => {
+      unlockAudio();
+      startOverlay.classList.add('hidden');
+      await startCamera();
+    });
+
+    startDemoBtn.addEventListener('click', () => {
+      unlockAudio();
+      startOverlay.classList.add('hidden');
+      setTrackStatus('وضع المحاكاة (اضغط على الشاشة للإطلاق)', 'live');
+      showToast('اضغط في أي مكان على الشاشة لإطلاق كرة نار نحو الهدف', 2800);
+    });
+
+    // Tap / click canvas to fire directly at tap location
+    canvas.addEventListener('pointerdown', (e) => {
+      unlockAudio();
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      fireSpell(width * 0.5, height * 0.85, x, y);
+    });
+
+    fireBtn.addEventListener('click', () => {
+      unlockAudio();
+      fireSpell(
+        state.handDetected ? state.aimPoint.x * width : width * 0.5,
+        state.handDetected ? state.aimPoint.y * height : height * 0.8,
+        state.target.x * width,
+        state.target.y * height
+      );
+    });
+
+    incomingBtn.addEventListener('click', () => {
+      unlockAudio();
+      spawnIncomingFireball();
+    });
+
+    shieldHoldBtn.addEventListener('click', () => {
+      unlockAudio();
+      state.manualShield = !state.manualShield;
+      shieldHoldBtn.classList.toggle('active', state.manualShield);
+      updateGestureUI();
+      if (state.manualShield) playSFX('shield');
+    });
+
+    flipCamBtn.addEventListener('click', async () => {
+      unlockAudio();
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      if (cameraActive) {
+        await startCamera();
+      } else {
+        showToast(facingMode === 'user' ? 'الكاميرا المختارة: أمامية' : 'الكاميرا المختارة: خلفية');
+      }
+    });
+
+    skelBtn.addEventListener('click', () => {
+      showSkeleton = !showSkeleton;
+      skelBtn.classList.toggle('active', showSkeleton);
+      showToast(showSkeleton ? 'تم إظهار هيكل اليد' : 'تم إخفاء هيكل اليد');
+    });
+    skelBtn.classList.add('active');
+
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇 مكتوم' : '🔊 الصوت';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      unlockAudio();
+      state.playerHP = 100;
+      state.enemyHP = 100;
+      state.projectiles = [];
+      state.incoming = [];
+      state.particles = [];
+      state.floatTexts = [];
+      updateHPUI();
+      showToast('تمت إعادة الجولة!');
+    });
+
+    // Start animation loop
+    updateHPUI();
+    updateGestureUI();
+    rafId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
